@@ -76,6 +76,26 @@
   .hero-actions { margin-top: 16px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
   .hero-actions a { color: var(--accent-2); text-decoration: none; }
   .hero-actions a:hover { text-decoration: underline; }
+  .aircraft {
+    display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; margin-top: 18px;
+    background: var(--panel-2); border-radius: 12px; overflow: hidden;
+  }
+  @media (max-width: 600px) { .aircraft { grid-template-columns: 1fr; } }
+  .photo { position: relative; aspect-ratio: 16 / 10; background: #0e1528; display: grid; place-items: center; }
+  .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo .credit {
+    position: absolute; right: 0; bottom: 0; left: 0; padding: 14px 8px 5px; font-size: 11px; text-align: right;
+    background: linear-gradient(transparent, rgba(0,0,0,.75)); color: #dfe5f3;
+  }
+  .photo .credit a { color: inherit; }
+  .photo .none { color: var(--muted); font-size: 12px; text-align: center; }
+  .model { padding: 16px 16px 16px 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+  @media (max-width: 600px) { .model { padding: 0 16px 16px; } }
+  .model .name { font-size: 24px; font-weight: 700; line-height: 1.2; }
+  .model .maker { color: var(--accent); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; }
+  .model dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+  .model dt { color: var(--muted); }
+  .model dd { margin: 0; }
   .empty { color: var(--muted); padding: 40px 0; text-align: center; font-size: 17px; }
 
   .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
@@ -281,6 +301,57 @@
     });
   }
 
+  // ICAO type designator -> [manufacturer, model, category]
+  const TYPES = {
+    A19N:["Airbus","A319neo","Moyen-courrier"], A20N:["Airbus","A320neo","Moyen-courrier"], A21N:["Airbus","A321neo","Moyen-courrier"],
+    A318:["Airbus","A318","Moyen-courrier"], A319:["Airbus","A319","Moyen-courrier"], A320:["Airbus","A320","Moyen-courrier"], A321:["Airbus","A321","Moyen-courrier"],
+    A332:["Airbus","A330-200","Long-courrier"], A333:["Airbus","A330-300","Long-courrier"], A338:["Airbus","A330-800neo","Long-courrier"], A339:["Airbus","A330-900neo","Long-courrier"],
+    A343:["Airbus","A340-300","Long-courrier"], A346:["Airbus","A340-600","Long-courrier"],
+    A359:["Airbus","A350-900","Long-courrier"], A35K:["Airbus","A350-1000","Long-courrier"], A388:["Airbus","A380-800","Très gros porteur"],
+    BCS1:["Airbus","A220-100","Moyen-courrier"], BCS3:["Airbus","A220-300","Moyen-courrier"],
+    A306:["Airbus","A300-600","Cargo / moyen-courrier"], A310:["Airbus","A310","Moyen-courrier"], A400:["Airbus","A400M Atlas","Transport militaire"],
+    B737:["Boeing","737-700","Moyen-courrier"], B738:["Boeing","737-800","Moyen-courrier"], B739:["Boeing","737-900","Moyen-courrier"],
+    B37M:["Boeing","737 MAX 7","Moyen-courrier"], B38M:["Boeing","737 MAX 8","Moyen-courrier"], B39M:["Boeing","737 MAX 9","Moyen-courrier"], B3XM:["Boeing","737 MAX 10","Moyen-courrier"],
+    B744:["Boeing","747-400","Très gros porteur"], B748:["Boeing","747-8","Très gros porteur"], B74F:["Boeing","747 Cargo","Cargo"],
+    B752:["Boeing","757-200","Moyen-courrier"], B763:["Boeing","767-300","Long-courrier"], B764:["Boeing","767-400","Long-courrier"],
+    B772:["Boeing","777-200","Long-courrier"], B77L:["Boeing","777-200LR","Long-courrier"], B77W:["Boeing","777-300ER","Long-courrier"], B77F:["Boeing","777 Cargo","Cargo"],
+    B778:["Boeing","777-8","Long-courrier"], B779:["Boeing","777-9","Long-courrier"],
+    B788:["Boeing","787-8 Dreamliner","Long-courrier"], B789:["Boeing","787-9 Dreamliner","Long-courrier"], B78X:["Boeing","787-10 Dreamliner","Long-courrier"],
+    E170:["Embraer","E170","Régional"], E175:["Embraer","E175","Régional"], E190:["Embraer","E190","Régional"], E195:["Embraer","E195","Régional"],
+    E290:["Embraer","E190-E2","Régional"], E295:["Embraer","E195-E2","Régional"], E35L:["Embraer","Legacy 600","Jet d'affaires"], E55P:["Embraer","Phenom 300","Jet d'affaires"],
+    AT72:["ATR","72","Turbopropulseur régional"], AT76:["ATR","72-600","Turbopropulseur régional"], AT75:["ATR","72-500","Turbopropulseur régional"], AT45:["ATR","42-500","Turbopropulseur régional"],
+    DH8D:["De Havilland","Dash 8-400","Turbopropulseur régional"], CRJ9:["Bombardier","CRJ-900","Régional"], CRJ7:["Bombardier","CRJ-700","Régional"],
+    GLF6:["Gulfstream","G650","Jet d'affaires"], GLEX:["Bombardier","Global Express","Jet d'affaires"], CL35:["Bombardier","Challenger 350","Jet d'affaires"],
+    C68A:["Cessna","Citation Latitude","Jet d'affaires"], C56X:["Cessna","Citation Excel","Jet d'affaires"], PC12:["Pilatus","PC-12","Turbopropulseur"],
+    C172:["Cessna","172 Skyhawk","Avion léger"], P28A:["Piper","PA-28 Cherokee","Avion léger"], DA40:["Diamond","DA40","Avion léger"],
+    EC35:["Airbus Helicopters","H135","Hélicoptère"], EC45:["Airbus Helicopters","H145","Hélicoptère"], A139:["Leonardo","AW139","Hélicoptère"],
+  };
+  function modelOf(p) {
+    const t = p.type && TYPES[p.type];
+    if (t) return { maker: t[0], name: t[1], cat: t[2] };
+    if (p.desc) return { maker: "", name: p.desc.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()), cat: null };
+    return p.type ? { maker: "", name: p.type, cat: null } : null;
+  }
+
+  // Photo of the actual airframe from Planespotters.net (by ICAO hex, then registration)
+  const photos = new Map();   // hex -> photo | null (pending) | false (none)
+  async function loadPhoto(p) {
+    if (photos.has(p.hex)) return;
+    photos.set(p.hex, null);
+    const urls = [];
+    if (!p.hex.startsWith("demo")) urls.push(`https://api.planespotters.net/pub/photos/hex/${encodeURIComponent(p.hex)}`);
+    if (p.reg) urls.push(`https://api.planespotters.net/pub/photos/reg/${encodeURIComponent(p.reg)}`);
+    let found = false;
+    for (const u of urls) {
+      try {
+        const ph = (await fetchJson(u)).photos?.[0];
+        if (ph) { found = { src: (ph.thumbnail_large || ph.thumbnail).src, link: ph.link, by: ph.photographer }; break; }
+      } catch { /* next */ }
+    }
+    photos.set(p.hex, found);
+    render();
+  }
+
   // Best-effort route lookup (origin → destination) via adsb.lol
   async function loadRoute(p) {
     if (!p.callsign || state.routes.has(p.callsign) || p.hex.startsWith("demo")) return;
@@ -357,7 +428,15 @@
       : vr > 300 ? `<span class="badge up">▲ Monte</span>`
       : vr < -300 ? `<span class="badge down">▼ Descend</span>`
       : `<span class="badge">▬ En palier</span>`;
-    const sub = [p.operator, p.desc || p.type, p.reg].filter(Boolean).join(" · ");
+    const sub = [p.operator, p.reg].filter(Boolean).join(" · ");
+    const model = modelOf(p);
+    loadPhoto(p);
+    const photo = photos.get(p.hex);
+    const photoHtml = photo
+      ? `<img src="${esc(photo.src)}" alt="Photo de ${esc(p.reg || p.callsign || "l'avion")}">
+         <div class="credit">© <a href="${esc(photo.link)}" target="_blank" rel="noopener">${esc(photo.by)} / Planespotters.net</a></div>`
+      : `<div class="none"><svg width="120" height="120" viewBox="-14 -14 28 28" aria-hidden="true"><path fill="#2e3b60" d="M0-12L2-4L11 2L11 4L2 1L1.5 8L5 11L5 12.5L0 11L-5 12.5L-5 11L-1.5 8L-2 1L-11 4L-11 2L-2-4Z"/></svg>
+         <div>${photo === null ? "Chargement de la photo…" : "Pas de photo disponible"}</div></div>`;
     const routeHtml = route
       ? `${esc(route.from.iata || route.from.icao)}<span class="arrow">→</span>${esc(route.to.iata || route.to.icao)}
          <small>${esc(route.from.location || route.from.name || "")} → ${esc(route.to.location || route.to.name || "")}</small>`
@@ -374,6 +453,22 @@
         <div>${trend}</div>
       </div>
       <div class="route">${routeHtml}</div>
+
+      <div class="aircraft">
+        <div class="photo">${photoHtml}</div>
+        <div class="model">
+          <div>
+            <div class="maker">${esc(model?.maker || "Modèle")}</div>
+            <div class="name">${esc(model?.name || "Inconnu")}</div>
+          </div>
+          <dl>
+            ${model?.cat ? `<dt>Catégorie</dt><dd>${esc(model.cat)}</dd>` : ""}
+            <dt>Code type</dt><dd>${esc(p.type || "—")}</dd>
+            <dt>Immat.</dt><dd>${esc(p.reg || "—")}</dd>
+            <dt>Opérateur</dt><dd>${esc(p.operator || "—")}</dd>
+          </dl>
+        </div>
+      </div>
 
       <div class="look">
         ${lookSvg(p)}
@@ -476,7 +571,7 @@
     $("list").innerHTML = state.planes.slice(0, 40).map(p => `
       <li data-hex="${esc(p.hex)}" class="${p === sel ? "sel" : ""}">
         <div><div class="cs">${esc(p.callsign || p.hex.toUpperCase())}</div>
-          <div class="meta">${esc([p.type, p.operator].filter(Boolean).join(" · ") || "—")}</div></div>
+          <div class="meta">${esc([modelOf(p) && [modelOf(p).maker, modelOf(p).name].filter(Boolean).join(" "), p.operator].filter(Boolean).join(" · ") || "—")}</div></div>
         <div class="num">${p.onGround ? "au sol" : fmt(p.altFt) + " ft"}</div>
         <div class="num">${fmt(p.distKm, 1)} km ${compass(p.bearing)}</div>
       </li>`).join("") || `<li style="cursor:default;color:var(--muted)">Rien pour l'instant</li>`;
