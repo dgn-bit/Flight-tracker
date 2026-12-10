@@ -200,7 +200,7 @@
   Données ADS-B ouvertes : <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>,
   <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> ou
   <a href="https://opensky-network.org" target="_blank" rel="noopener">OpenSky Network</a>.
-  Mise à jour toutes les 10 s.
+  Données toutes les 5 s, positions animées en continu entre deux mises à jour.
 </footer>
 
 <script>
@@ -209,7 +209,8 @@
 
   // ---------- Config & state ----------
   const DEFAULT = { lat: 51.47, lon: 0.46 };       // from the Flightradar24 link
-  const REFRESH_MS = 10_000;
+  const REFRESH_MS = 5_000;                         // data refresh; positions are animated in between
+  const MAX_EXTRAPOLATE_S = 40;                     // stop dead-reckoning stale positions
   const params = new URLSearchParams(location.search);
   const state = {
     lat: parseFloat(params.get("lat")) || DEFAULT.lat,
@@ -270,6 +271,7 @@
       track: a.track ?? a.true_heading ?? null,
       vrateFpm: a.baro_rate ?? a.geom_rate ?? null,
       squawk: a.squawk || null,
+      posAge: a.seen_pos ?? a.seen ?? 0,            // seconds since this position was received
     }));
   }
   const SOURCES = [
@@ -301,6 +303,7 @@
         altFt: v[7] != null ? v[7] * 3.28084 : (v[13] != null ? v[13] * 3.28084 : null),
         gsKt: v[9] != null ? v[9] * 1.94384 : null,
         track: v[10], vrateFpm: v[11] != null ? v[11] * 196.85 : null, squawk: v[14],
+        posAge: v[3] ? Math.max(0, Date.now() / 1000 - v[3]) : 0,
       })),
     },
   ];
@@ -443,13 +446,9 @@
     const { planes, source, live } = await loadPlanes();
     busy = false;
     state.source = source;
+    const now = Date.now();
     state.planes = planes
-      .map(p => {
-        const distKm = distanceKm(state.lat, state.lon, p.lat, p.lon);
-        const altKm = (p.altFt || 0) * 0.0003048;
-        return { ...p, distKm, bearing: bearingDeg(state.lat, state.lon, p.lat, p.lon),
-          elev: deg(Math.atan2(altKm, distKm)), slantKm: Math.hypot(distKm, altKm) };
-      })
+      .map(p => derive({ ...p, lat0: p.lat, lon0: p.lon, alt0: p.altFt, t0: now - (p.posAge || 0) * 1000 }, now))
       .filter(p => p.distKm <= state.radiusKm)
       .sort((a, b) => (a.onGround - b.onGround) || (a.distKm - b.distKm));
     $("dot").className = "dot " + (live ? "live" : "demo");
@@ -457,6 +456,49 @@
     renderDiag();
     render();
   }
+  // Dead reckoning: move each plane along its track at its ground speed since its last fix
+  function derive(p, now) {
+    const dt = Math.min(Math.max(0, (now - p.t0) / 1000), MAX_EXTRAPOLATE_S);
+    if (!p.onGround && p.gsKt > 30 && p.track != null) {
+      const km = p.gsKt * 1.852 / 3600 * dt;
+      p.lat = p.lat0 + (km * Math.cos(rad(p.track))) / 111.2;
+      p.lon = p.lon0 + (km * Math.sin(rad(p.track))) / (111.2 * Math.cos(rad(p.lat0)));
+      if (p.alt0 != null && p.vrateFpm) p.altFt = Math.max(0, p.alt0 + p.vrateFpm * dt / 60);
+    }
+    p.distKm = distanceKm(state.lat, state.lon, p.lat, p.lon);
+    p.bearing = bearingDeg(state.lat, state.lon, p.lat, p.lon);
+    const altKm = (p.altFt || 0) * 0.0003048;
+    p.elev = deg(Math.atan2(altKm, p.distKm));
+    p.slantKm = Math.hypot(p.distKm, altKm);
+    return p;
+  }
+
+  // Animation: radar every frame, numbers twice a second, list once a second
+  let lastText = 0, lastList = 0;
+  function tick(ts) {
+    requestAnimationFrame(tick);
+    if (document.hidden || !state.planes.length) return;
+    const now = Date.now();
+    state.planes.forEach(p => derive(p, now));
+    const p = current();
+    renderRadar(p);
+    if (ts - lastText > 500) { lastText = ts; renderLive(p); }
+    if (ts - lastList > 1000) { lastList = ts; renderList(p); }
+  }
+  requestAnimationFrame(tick);
+
+  function renderLive(p) {
+    if (!p || !$("look")) return;
+    $("look").innerHTML = lookHtml(p);
+    $("lvAlt").textContent = fmt(p.altFt);
+    $("lvAltM").textContent = fmt(p.altFt != null ? p.altFt * 0.3048 : null);
+    $("lvDist").textContent = fmt(p.distKm, 1);
+    $("lvDistNM").textContent = fmt(p.distKm / 1.852, 1);
+  }
+
+  // Pause network polling while the page is hidden (saves the free APIs' quotas)
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
   function renderDiag() {
     const errs = state.errors.map(e => `<li><b>${esc(e.name)}</b> : ${esc(e.msg)}</li>`).join("");
     $("diag").innerHTML = `Relais : <b>${PROXY ? esc(PROXY) : "aucun"}</b>`
@@ -471,7 +513,7 @@
     u.searchParams.set("lat", state.lat.toFixed(4)); u.searchParams.set("lon", state.lon.toFixed(4)); u.searchParams.set("r", state.radiusKm);
     history.replaceState(null, "", u);
     refresh();
-    timer = setInterval(refresh, REFRESH_MS);
+    timer = setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
   }
 
   // ---------- Rendering ----------
@@ -542,18 +584,11 @@
         </div>
       </div>
 
-      <div class="look">
-        ${lookSvg(p)}
-        <div>
-          Regardez vers le <b>${compass(p.bearing)}</b> (${fmt(p.bearing)}°),
-          à <b>${fmt(p.elev)}°</b> au-dessus de l'horizon.<br>
-          <span style="color:var(--muted)">À ${fmt(p.distKm, 1)} km au sol · ${fmt(p.slantKm, 1)} km en ligne droite</span>
-        </div>
-      </div>
+      <div class="look" id="look">${lookHtml(p)}</div>
 
       <div class="stats">
         <div class="stat"><div class="label">Altitude</div>
-          <div class="v">${fmt(p.altFt)} <span class="u">ft</span></div><div class="s">${fmt(altM)} m</div></div>
+          <div class="v"><span id="lvAlt">${fmt(p.altFt)}</span> <span class="u">ft</span></div><div class="s"><span id="lvAltM">${fmt(altM)}</span> m</div></div>
         <div class="stat"><div class="label">Vitesse sol</div>
           <div class="v">${fmt(p.gsKt)} <span class="u">kt</span></div><div class="s">${fmt(p.gsKt != null ? p.gsKt * 1.852 : null)} km/h</div></div>
         <div class="stat"><div class="label">Cap</div>
@@ -561,7 +596,7 @@
         <div class="stat"><div class="label">Taux vertical</div>
           <div class="v">${fmt(vr)} <span class="u">ft/min</span></div><div class="s">${fmt(vr != null ? vr * 0.00508 : null, 1)} m/s</div></div>
         <div class="stat"><div class="label">Distance</div>
-          <div class="v">${fmt(p.distKm, 1)} <span class="u">km</span></div><div class="s">${fmt(p.distKm / 1.852, 1)} NM</div></div>
+          <div class="v"><span id="lvDist">${fmt(p.distKm, 1)}</span> <span class="u">km</span></div><div class="s"><span id="lvDistNM">${fmt(p.distKm / 1.852, 1)}</span> NM</div></div>
         <div class="stat"><div class="label">Squawk / ICAO</div>
           <div class="v" style="font-size:20px">${esc(p.squawk || "—")}</div><div class="s">${esc(p.hex.toUpperCase())}</div></div>
       </div>
@@ -574,6 +609,15 @@
       </div>`;
     const back = $("backAuto");
     if (back) back.onclick = e => { e.preventDefault(); state.selected = null; render(); };
+  }
+
+  function lookHtml(p) {
+    return `${lookSvg(p)}
+        <div>
+          Regardez vers le <b>${compass(p.bearing)}</b> (${fmt(p.bearing)}°),
+          à <b>${fmt(p.elev)}°</b> au-dessus de l'horizon.<br>
+          <span style="color:var(--muted)">À ${fmt(p.distKm, 1)} km au sol · ${fmt(p.slantKm, 1)} km en ligne droite</span>
+        </div>`;
   }
 
   // Small compass showing where to look
