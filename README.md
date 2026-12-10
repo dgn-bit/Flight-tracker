@@ -7,6 +7,7 @@ et surtout **où regarder dans le ciel** (direction + angle au-dessus de l'horiz
 - Un seul fichier `index.html`, aucune dépendance, aucune clé d'API.
 - Géolocalisation du navigateur (sinon position par défaut 51.47, 0.46 — à l'est de Londres).
 - Modèle complet de l'avion (ex. Boeing 777-300ER) et photo de l'appareil réel via [Planespotters.net](https://www.planespotters.net).
+- Mode plein écran (bouton ⛶, touche F, ou `?full=1`) qui n'affiche que l'avion au-dessus de vous.
 - Radar des avions proches et liste cliquable ; rafraîchissement toutes les 10 s.
 - Données ADS-B ouvertes : [adsb.lol](https://adsb.lol), repli sur [airplanes.live](https://airplanes.live)
   puis [OpenSky](https://opensky-network.org). Mode démo si aucune API ne répond.

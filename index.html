@@ -114,6 +114,42 @@
   .list .cs { font-weight: 700; }
   .list .meta { color: var(--muted); font-size: 12px; }
   .list .num { text-align: right; font-size: 13px; }
+  /* ---------- Full-screen mode: only the plane above you ---------- */
+  #fsExit { display: none; }
+  body.full header, body.full .side, body.full footer,
+  body.full .stats, body.full .hero-actions { display: none; }
+  body.full main { display: block; max-width: none; padding: 0; margin: 0; }
+  body.full #hero {
+    height: 100vh; border: 0; border-radius: 0; background: transparent;
+    display: flex; flex-direction: column; gap: 2.2vh; padding: 4vh 5vw;
+  }
+  body.full .label { font-size: 1.7vh; }
+  body.full .callsign { font-size: clamp(48px, 12vh, 170px); margin: .8vh 0; }
+  body.full .subtitle { font-size: 2.6vh; min-height: 0; }
+  body.full .badge { font-size: 2vh; padding: .6vh 1.4vh; }
+  body.full .route { font-size: 3.4vh; margin: 0; min-height: 0; }
+  body.full .route small { font-size: 2vh; }
+  body.full .aircraft { flex: 1; min-height: 0; margin: 0; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); border-radius: 2vh; }
+  body.full .photo { aspect-ratio: auto; height: 100%; min-height: 0; }
+  body.full .photo .credit { font-size: 1.5vh; }
+  body.full .model { padding: 4vh 4vh 4vh 0; gap: 3vh; }
+  body.full .model .maker { font-size: 2.4vh; }
+  body.full .model .name { font-size: 6vh; }
+  body.full .model dl { font-size: 2.3vh; gap: 1vh 2.4vh; }
+  body.full .look { margin: 0; font-size: 2.8vh; padding: 2.2vh 2.6vh; border-radius: 2vh; gap: 2.6vh; }
+  body.full .look svg { width: 9vh; height: 9vh; }
+  body.full .empty { font-size: 4vh; margin: auto; }
+  @media (max-aspect-ratio: 1/1) {               /* portrait screens: stack photo above model */
+    body.full .aircraft { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+    body.full .model { padding: 0 3vh 3vh; }
+  }
+  body.full #fsExit {
+    display: block; position: fixed; bottom: 14px; right: 14px; z-index: 10; opacity: 0; transition: opacity .3s;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  body.full:hover #fsExit, #fsExit:focus { opacity: .85; }
+
   footer { color: var(--muted); font-size: 12px; text-align: center; padding: 8px 24px 24px; }
   footer a { color: var(--muted); }
 </style>
@@ -132,10 +168,12 @@
     </select>
     <button id="apply">Appliquer</button>
     <button id="locate">📍 Ma position</button>
+    <button id="fullscreen" title="Raccourci : F">⛶ Plein écran</button>
   </div>
   <div class="status"><span class="dot" id="dot"></span><span id="statusText">Démarrage…</span></div>
 </header>
 
+<button id="fsExit" title="Raccourci : F ou Échap">✕ Quitter le plein écran</button>
 <main>
   <section class="card" id="hero">
     <div class="empty">Recherche des avions autour de vous…</div>
@@ -604,6 +642,26 @@
     { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
   }
   $("locate").onclick = () => locate(false);
+
+  // Full-screen mode: real browser full screen when allowed, CSS-only otherwise (or with ?full=1 for kiosks)
+  function setFull(on) {
+    document.body.classList.toggle("full", on);
+    if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }
+  $("fullscreen").onclick = () => setFull(true);
+  $("fsExit").onclick = () => setFull(false);
+  let wasFs = false;
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement) wasFs = true;
+    else if (wasFs) { wasFs = false; document.body.classList.remove("full"); }   // Échap pressed
+  });
+  document.addEventListener("keydown", e => {
+    if (e.target.matches("input, select")) return;
+    if (e.key === "f" || e.key === "F") setFull(!document.body.classList.contains("full"));
+    if (e.key === "Escape" && document.body.classList.contains("full")) setFull(false);
+  });
+  if (params.get("full") === "1") document.body.classList.add("full");
 
   // Start with the URL / default position, then try the browser position unless lat/lon were given
   restart();
