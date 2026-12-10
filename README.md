@@ -24,3 +24,16 @@ Paramètres d'URL : `?lat=48.85&lon=2.35&r=25` (rayon en km).
 
 > La géolocalisation exige `https://` ou `localhost` (pas `file://`).
 > Activez GitHub Pages sur la branche pour l'avoir en ligne.
+
+## Données en direct : le relais (si la page reste en « Démo »)
+
+Certaines API refusent les appels faits directement depuis un navigateur. Le fichier `worker.js`
+est un petit relais gratuit à déployer sur Cloudflare Workers :
+
+1. Crée un compte gratuit sur https://dash.cloudflare.com → **Workers & Pages** → **Create** → **Create Worker**.
+2. Donne-lui un nom, clique **Deploy**, puis **Edit code** : remplace tout par le contenu de `worker.js`, puis **Deploy**.
+3. Ouvre une fois la page avec l'adresse du Worker :
+   `https://dgn-bit.github.io/Flight-tracker/?proxy=https://<nom>.<compte>.workers.dev`
+   (elle est mémorisée ensuite sur cet appareil).
+
+Touche le statut en haut à droite pour voir quelle source répond ou échoue.

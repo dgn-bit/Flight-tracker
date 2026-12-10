@@ -33,6 +33,9 @@
   header h1 { font-size: 18px; margin: 0; letter-spacing: .3px; }
   header h1 span { color: var(--accent); }
   .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; margin-left: auto; }
+  .status { cursor: pointer; }
+  #diag { flex-basis: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; color: var(--muted); }
+  #diag b { color: var(--text); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.live { background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }
   .dot.demo { background: var(--accent); }
@@ -171,7 +174,8 @@
     <button id="locate">📍 Ma position</button>
     <button id="fullscreen" title="Raccourci : F">⛶ Plein écran</button>
   </div>
-  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Démarrage…</span></div>
+  <div class="status" id="status" title="Toucher pour le diagnostic"><span class="dot" id="dot"></span><span id="statusText">Démarrage…</span></div>
+  <div id="diag" hidden></div>
 </header>
 
 <button id="fsExit" title="Raccourci : F ou Échap">✕ Quitter le plein écran</button>
@@ -241,9 +245,18 @@
   const compass = b => DIRS[Math.round(b / 22.5) % 16];
   const fmt = (n, d = 0) => n == null || isNaN(n) ? "—" : n.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
 
-  // ---------- Data sources (all free, no key, CORS-enabled) ----------
-  function fromReadsb(json) {                       // adsb.lol & airplanes.live share the readsb v2 format
-    return (json.ac || []).filter(a => a.lat != null && a.lon != null).map(a => ({
+  // ---------- Data sources (free, no key) ----------
+  // Some of them refuse direct browser calls (CORS). A relay (see worker.js) fixes that:
+  // open the page once with ?proxy=https://your-worker.workers.dev and it is remembered.
+  let PROXY = "";
+  try {
+    if (params.has("proxy")) localStorage.setItem("proxy", params.get("proxy").replace(/\/+$/, ""));
+    PROXY = localStorage.getItem("proxy") || "";
+  } catch { PROXY = (params.get("proxy") || "").replace(/\/+$/, ""); }
+  const via = u => PROXY ? `${PROXY}/?url=${encodeURIComponent(u)}` : u;
+
+  function fromReadsb(json) {                       // adsb.lol, airplanes.live & adsb.fi share the readsb format
+    return (json.ac || json.aircraft || []).filter(a => a.lat != null && a.lon != null).map(a => ({
       hex: a.hex,
       callsign: (a.flight || "").trim() || null,
       reg: a.r || null,
@@ -268,6 +281,11 @@
     {
       name: "airplanes.live",
       url: s => `https://api.airplanes.live/v2/point/${s.lat}/${s.lon}/${Math.min(250, Math.ceil(s.radiusKm / 1.852))}`,
+      parse: fromReadsb,
+    },
+    {
+      name: "adsb.fi",
+      url: s => `https://opendata.adsb.fi/api/v3/lat/${s.lat}/lon/${s.lon}/dist/${Math.min(250, Math.ceil(s.radiusKm / 1.852))}`,
       parse: fromReadsb,
     },
     {
@@ -298,16 +316,24 @@
   }
 
   let preferred = 0;
+  state.errors = [];
   async function loadPlanes() {
+    const errors = [];
     for (let i = 0; i < SOURCES.length; i++) {
       const src = SOURCES[(preferred + i) % SOURCES.length];
       try {
-        const planes = src.parse(await fetchJson(src.url(state)));
+        const json = await fetchJson(via(src.url(state)));
+        if (!json || !(json.ac || json.aircraft || json.states !== undefined)) throw new Error("réponse inattendue");
+        const planes = src.parse(json);
         preferred = (preferred + i) % SOURCES.length;
         state.demo = null;
-        return { planes, source: src.name, live: true };
-      } catch (e) { /* try next source */ }
+        state.errors = errors;
+        return { planes, source: src.name + (PROXY ? " (relais)" : ""), live: true };
+      } catch (e) {
+        errors.push({ name: src.name, msg: e.name === "AbortError" ? "délai dépassé" : e.message === "Load failed" || e.message === "Failed to fetch" ? "bloqué par le navigateur (CORS) ou réseau" : e.message });
+      }
     }
+    state.errors = errors;
     return { planes: demoPlanes(), source: "API injoignables", live: false };
   }
 
@@ -396,7 +422,7 @@
     if (!p.callsign || state.routes.has(p.callsign) || p.hex.startsWith("demo")) return;
     state.routes.set(p.callsign, null); // pending
     try {
-      const res = await fetchJson("https://api.adsb.lol/api/0/routeset", {
+      const res = await fetchJson(via("https://api.adsb.lol/api/0/routeset"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ planes: [{ callsign: p.callsign, lat: p.lat, lng: p.lon }] }),
       });
@@ -428,8 +454,15 @@
       .sort((a, b) => (a.onGround - b.onGround) || (a.distKm - b.distKm));
     $("dot").className = "dot " + (live ? "live" : "demo");
     $("statusText").textContent = `${live ? "En direct" : "Démo"} · ${source} · ${new Date().toLocaleTimeString("fr-FR")}`;
+    renderDiag();
     render();
   }
+  function renderDiag() {
+    const errs = state.errors.map(e => `<li><b>${esc(e.name)}</b> : ${esc(e.msg)}</li>`).join("");
+    $("diag").innerHTML = `Relais : <b>${PROXY ? esc(PROXY) : "aucun"}</b>`
+      + (errs ? `<ul style="margin:6px 0 0;padding-left:18px">${errs}</ul>` : `<div>Toutes les sources répondent.</div>`);
+  }
+  $("status").onclick = () => { $("diag").hidden = !$("diag").hidden; };
   function restart() {
     clearInterval(timer);
     state.selected = null;
