@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Au-dessus de moi — Flight dashboard</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a30;
+    --panel-2: #18223d;
+    --line: #24304f;
+    --text: #e8ecf6;
+    --muted: #8a95b3;
+    --accent: #ffc23d;
+    --accent-2: #4fd1c5;
+    --danger: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(1200px 600px at 70% -10%, #1a2550 0%, var(--bg) 60%);
+    background-attachment: fixed;
+    min-height: 100vh;
+    color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 16px 24px; border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .3px; }
+  header h1 span { color: var(--accent); }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; margin-left: auto; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }
+  .dot.demo { background: var(--accent); }
+  .dot.err  { background: var(--danger); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .controls input, .controls select, .controls button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px;
+  }
+  .controls input { width: 92px; }
+  .controls button { cursor: pointer; }
+  .controls button:hover { border-color: var(--accent); }
+
+  main {
+    display: grid; gap: 20px; padding: 20px 24px;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    max-width: 1300px; margin: 0 auto;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  #hero { align-self: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
+
+  /* Hero: the plane above you */
+  .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .callsign { font-size: 56px; font-weight: 800; letter-spacing: 1px; line-height: 1; margin: 6px 0 4px; }
+  .subtitle { color: var(--muted); font-size: 15px; min-height: 21px; }
+  .route { margin-top: 14px; font-size: 22px; font-weight: 600; min-height: 30px; }
+  .route .arrow { color: var(--accent); margin: 0 10px; }
+  .route small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+  .look {
+    display: flex; align-items: center; gap: 16px; margin-top: 18px;
+    background: var(--panel-2); border-radius: 12px; padding: 14px 16px;
+  }
+  .look svg { flex: none; }
+  .look b { color: var(--accent); }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 18px; }
+  .stat { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; }
+  .stat .v { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat .u { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .stat .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .hero-actions { margin-top: 16px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+  .hero-actions a { color: var(--accent-2); text-decoration: none; }
+  .hero-actions a:hover { text-decoration: underline; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; font-size: 17px; }
+
+  .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+  .badge.up { color: #3ddc84; } .badge.down { color: #7ab8ff; }
+
+  /* Radar */
+  .side { display: grid; gap: 20px; align-content: start; }
+  #radar { width: 100%; aspect-ratio: 1; display: block; cursor: pointer; }
+  .list { margin: 10px 0 0; padding: 0; list-style: none; max-height: 320px; overflow: auto; }
+  .list li {
+    display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center;
+    padding: 9px 10px; border-radius: 10px; cursor: pointer; font-variant-numeric: tabular-nums;
+  }
+  .list li:hover { background: var(--panel-2); }
+  .list li.sel { background: var(--panel-2); outline: 1px solid var(--accent); }
+  .list .cs { font-weight: 700; }
+  .list .meta { color: var(--muted); font-size: 12px; }
+  .list .num { text-align: right; font-size: 13px; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 8px 24px 24px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>✈ Au-dessus de <span>moi</span></h1>
+  <div class="controls">
+    <input id="lat" type="number" step="0.01" aria-label="Latitude" title="Latitude">
+    <input id="lon" type="number" step="0.01" aria-label="Longitude" title="Longitude">
+    <select id="radius" aria-label="Rayon">
+      <option value="10">10 km</option>
+      <option value="25">25 km</option>
+      <option value="50" selected>50 km</option>
+      <option value="100">100 km</option>
+    </select>
+    <button id="apply">Appliquer</button>
+    <button id="locate">📍 Ma position</button>
+  </div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Démarrage…</span></div>
+</header>
+
+<main>
+  <section class="card" id="hero">
+    <div class="empty">Recherche des avions autour de vous…</div>
+  </section>
+
+  <div class="side">
+    <section class="card">
+      <div class="label">Radar — nord en haut</div>
+      <canvas id="radar" width="600" height="600"></canvas>
+    </section>
+    <section class="card">
+      <div class="label" id="listLabel">Avions à proximité</div>
+      <ul class="list" id="list"></ul>
+    </section>
+  </div>
+</main>
+
+<footer>
+  Données ADS-B ouvertes : <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>,
+  <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> ou
+  <a href="https://opensky-network.org" target="_blank" rel="noopener">OpenSky Network</a>.
+  Mise à jour toutes les 10 s.
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------- Config & state ----------
+  const DEFAULT = { lat: 51.47, lon: 0.46 };       // from the Flightradar24 link
+  const REFRESH_MS = 10_000;
+  const params = new URLSearchParams(location.search);
+  const state = {
+    lat: parseFloat(params.get("lat")) || DEFAULT.lat,
+    lon: parseFloat(params.get("lon")) || DEFAULT.lon,
+    radiusKm: parseFloat(params.get("r")) || 50,
+    planes: [],
+    selected: null,        // hex picked by the user; null = auto (closest)
+    source: null,
+    routes: new Map(),     // callsign -> route info (or false when unknown)
+    demo: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const latIn = $("lat"), lonIn = $("lon"), radIn = $("radius");
+  latIn.value = state.lat.toFixed(4);
+  lonIn.value = state.lon.toFixed(4);
+  if ([...radIn.options].some(o => +o.value === state.radiusKm)) radIn.value = String(state.radiusKm);
+
+  // ---------- Geo helpers ----------
+  const R = 6371;                                   // earth radius km
+  const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+  function distanceKm(lat1, lon1, lat2, lon2) {
+    const dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  function bearingDeg(lat1, lon1, lat2, lon2) {
+    const y = Math.sin(rad(lon2 - lon1)) * Math.cos(rad(lat2));
+    const x = Math.cos(rad(lat1)) * Math.sin(rad(lat2)) - Math.sin(rad(lat1)) * Math.cos(rad(lat2)) * Math.cos(rad(lon2 - lon1));
+    return (deg(Math.atan2(y, x)) + 360) % 360;
+  }
+  const DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
+  const compass = b => DIRS[Math.round(b / 22.5) % 16];
+  const fmt = (n, d = 0) => n == null || isNaN(n) ? "—" : n.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+  // ---------- Data sources (all free, no key, CORS-enabled) ----------
+  function fromReadsb(json) {                       // adsb.lol & airplanes.live share the readsb v2 format
+    return (json.ac || []).filter(a => a.lat != null && a.lon != null).map(a => ({
+      hex: a.hex,
+      callsign: (a.flight || "").trim() || null,
+      reg: a.r || null,
+      type: a.t || null,
+      desc: a.desc || null,
+      operator: a.ownOp || null,
+      lat: a.lat, lon: a.lon,
+      onGround: a.alt_baro === "ground",
+      altFt: typeof a.alt_baro === "number" ? a.alt_baro : (typeof a.alt_geom === "number" ? a.alt_geom : null),
+      gsKt: a.gs ?? null,
+      track: a.track ?? a.true_heading ?? null,
+      vrateFpm: a.baro_rate ?? a.geom_rate ?? null,
+      squawk: a.squawk || null,
+    }));
+  }
+  const SOURCES = [
+    {
+      name: "adsb.lol",
+      url: s => `https://api.adsb.lol/v2/point/${s.lat}/${s.lon}/${Math.min(250, Math.ceil(s.radiusKm / 1.852))}`,
+      parse: fromReadsb,
+    },
+    {
+      name: "airplanes.live",
+      url: s => `https://api.airplanes.live/v2/point/${s.lat}/${s.lon}/${Math.min(250, Math.ceil(s.radiusKm / 1.852))}`,
+      parse: fromReadsb,
+    },
+    {
+      name: "OpenSky",
+      url: s => {
+        const dLat = s.radiusKm / 111, dLon = s.radiusKm / (111 * Math.cos(rad(s.lat)));
+        return `https://opensky-network.org/api/states/all?lamin=${s.lat - dLat}&lomin=${s.lon - dLon}&lamax=${s.lat + dLat}&lomax=${s.lon + dLon}`;
+      },
+      parse: json => (json.states || []).filter(v => v[5] != null && v[6] != null).map(v => ({
+        hex: v[0], callsign: (v[1] || "").trim() || null, reg: null, type: null, desc: null,
+        operator: v[2] ? `Immatriculé : ${v[2]}` : null,
+        lat: v[6], lon: v[5], onGround: v[8],
+        altFt: v[7] != null ? v[7] * 3.28084 : (v[13] != null ? v[13] * 3.28084 : null),
+        gsKt: v[9] != null ? v[9] * 1.94384 : null,
+        track: v[10], vrateFpm: v[11] != null ? v[11] * 196.85 : null, squawk: v[14],
+      })),
+    },
+  ];
+
+  async function fetchJson(url, opts = {}) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const r = await fetch(url, { ...opts, signal: ctrl.signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+
+  let preferred = 0;
+  async function loadPlanes() {
+    for (let i = 0; i < SOURCES.length; i++) {
+      const src = SOURCES[(preferred + i) % SOURCES.length];
+      try {
+        const planes = src.parse(await fetchJson(src.url(state)));
+        preferred = (preferred + i) % SOURCES.length;
+        state.demo = null;
+        return { planes, source: src.name, live: true };
+      } catch (e) { /* try next source */ }
+    }
+    return { planes: demoPlanes(), source: "API injoignables", live: false };
+  }
+
+  // Demo traffic so the page is never blank if every API is blocked
+  function demoPlanes() {
+    const now = Date.now() / 1000;
+    if (!state.demo) {
+      const seeds = [
+        ["BAW117", "B77W", "G-STBA", "British Airways", 34000, 480, 285, 0],
+        ["EZY82WP", "A320", "G-EZWX", "easyJet", 6200, 250, 95, -1400],
+        ["RYR4LT", "B38M", "EI-HEB", "Ryanair", 12500, 310, 230, 2100],
+        ["AFR1381", "A20N", "F-HZUA", "Air France", 37000, 455, 130, 0],
+        ["DLH4UW", "A321", "D-AIDK", "Lufthansa", 23000, 400, 70, 1500],
+        ["KLM1012", "E190", "PH-EZX", "KLM", 15800, 330, 300, -1800],
+      ];
+      state.demo = { t0: now, list: seeds.map((s, i) => ({
+        callsign: s[0], type: s[1], reg: s[2], operator: s[3], altFt: s[4], gsKt: s[5], track: s[6], vrateFpm: s[7],
+        hex: "demo" + i,
+        d0: (0.1 + i * 0.15) * state.radiusKm, b0: (i * 61 + 20) % 360,
+      })) };
+    }
+    const dt = now - state.demo.t0;
+    return state.demo.list.map(p => {
+      const startLat = state.lat + (p.d0 * Math.cos(rad(p.b0))) / 111;
+      const startLon = state.lon + (p.d0 * Math.sin(rad(p.b0))) / (111 * Math.cos(rad(state.lat)));
+      const moved = p.gsKt * 1.852 / 3600 * dt;     // km travelled
+      return { ...p, onGround: false,
+        lat: startLat + (moved * Math.cos(rad(p.track))) / 111,
+        lon: startLon + (moved * Math.sin(rad(p.track))) / (111 * Math.cos(rad(state.lat))) };
+    });
+  }
+
+  // Best-effort route lookup (origin → destination) via adsb.lol
+  async function loadRoute(p) {
+    if (!p.callsign || state.routes.has(p.callsign) || p.hex.startsWith("demo")) return;
+    state.routes.set(p.callsign, null); // pending
+    try {
+      const res = await fetchJson("https://api.adsb.lol/api/0/routeset", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planes: [{ callsign: p.callsign, lat: p.lat, lng: p.lon }] }),
+      });
+      const r = Array.isArray(res) ? res[0] : null;
+      const aps = r && r._airports;
+      if (aps && aps.length >= 2 && r.plausible !== false) {
+        state.routes.set(p.callsign, { from: aps[0], to: aps[aps.length - 1] });
+      } else state.routes.set(p.callsign, false);
+    } catch { state.routes.set(p.callsign, false); }
+    render();
+  }
+
+  // ---------- Refresh loop ----------
+  let timer = null, busy = false;
+  async function refresh() {
+    if (busy) return;
+    busy = true;
+    const { planes, source, live } = await loadPlanes();
+    busy = false;
+    state.source = source;
+    state.planes = planes
+      .map(p => {
+        const distKm = distanceKm(state.lat, state.lon, p.lat, p.lon);
+        const altKm = (p.altFt || 0) * 0.0003048;
+        return { ...p, distKm, bearing: bearingDeg(state.lat, state.lon, p.lat, p.lon),
+          elev: deg(Math.atan2(altKm, distKm)), slantKm: Math.hypot(distKm, altKm) };
+      })
+      .filter(p => p.distKm <= state.radiusKm)
+      .sort((a, b) => (a.onGround - b.onGround) || (a.distKm - b.distKm));
+    $("dot").className = "dot " + (live ? "live" : "demo");
+    $("statusText").textContent = `${live ? "En direct" : "Démo"} · ${source} · ${new Date().toLocaleTimeString("fr-FR")}`;
+    render();
+  }
+  function restart() {
+    clearInterval(timer);
+    state.selected = null;
+    state.demo = null;
+    const u = new URL(location.href);
+    u.searchParams.set("lat", state.lat.toFixed(4)); u.searchParams.set("lon", state.lon.toFixed(4)); u.searchParams.set("r", state.radiusKm);
+    history.replaceState(null, "", u);
+    refresh();
+    timer = setInterval(refresh, REFRESH_MS);
+  }
+
+  // ---------- Rendering ----------
+  function current() {
+    return state.planes.find(p => p.hex === state.selected) || state.planes.find(p => !p.onGround) || state.planes[0] || null;
+  }
+
+  function render() {
+    const p = current();
+    renderHero(p);
+    renderRadar(p);
+    renderList(p);
+  }
+
+  function renderHero(p) {
+    const el = $("hero");
+    if (!p) {
+      el.innerHTML = `<div class="empty">Aucun avion dans un rayon de ${state.radiusKm} km pour le moment.<br><small>Essayez un rayon plus grand.</small></div>`;
+      return;
+    }
+    if (p.callsign) loadRoute(p);
+    const route = p.callsign ? state.routes.get(p.callsign) : false;
+    const auto = !state.selected;
+    const vr = p.vrateFpm;
+    const trend = p.onGround ? `<span class="badge">Au sol</span>`
+      : vr > 300 ? `<span class="badge up">▲ Monte</span>`
+      : vr < -300 ? `<span class="badge down">▼ Descend</span>`
+      : `<span class="badge">▬ En palier</span>`;
+    const sub = [p.operator, p.desc || p.type, p.reg].filter(Boolean).join(" · ");
+    const routeHtml = route
+      ? `${esc(route.from.iata || route.from.icao)}<span class="arrow">→</span>${esc(route.to.iata || route.to.icao)}
+         <small>${esc(route.from.location || route.from.name || "")} → ${esc(route.to.location || route.to.name || "")}</small>`
+      : route === null ? `<small>Recherche de l'itinéraire…</small>` : `<small>Itinéraire inconnu</small>`;
+    const altM = p.altFt != null ? p.altFt * 0.3048 : null;
+
+    el.innerHTML = `
+      <div class="hero-top">
+        <div>
+          <div class="label">${auto ? "L'avion le plus proche au-dessus de vous" : "Avion sélectionné"}</div>
+          <div class="callsign">${esc(p.callsign || p.hex.toUpperCase())}</div>
+          <div class="subtitle">${esc(sub) || "&nbsp;"}</div>
+        </div>
+        <div>${trend}</div>
+      </div>
+      <div class="route">${routeHtml}</div>
+
+      <div class="look">
+        ${lookSvg(p)}
+        <div>
+          Regardez vers le <b>${compass(p.bearing)}</b> (${fmt(p.bearing)}°),
+          à <b>${fmt(p.elev)}°</b> au-dessus de l'horizon.<br>
+          <span style="color:var(--muted)">À ${fmt(p.distKm, 1)} km au sol · ${fmt(p.slantKm, 1)} km en ligne droite</span>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="label">Altitude</div>
+          <div class="v">${fmt(p.altFt)} <span class="u">ft</span></div><div class="s">${fmt(altM)} m</div></div>
+        <div class="stat"><div class="label">Vitesse sol</div>
+          <div class="v">${fmt(p.gsKt)} <span class="u">kt</span></div><div class="s">${fmt(p.gsKt != null ? p.gsKt * 1.852 : null)} km/h</div></div>
+        <div class="stat"><div class="label">Cap</div>
+          <div class="v">${fmt(p.track)}<span class="u">°</span></div><div class="s">vers le ${p.track != null ? compass(p.track) : "—"}</div></div>
+        <div class="stat"><div class="label">Taux vertical</div>
+          <div class="v">${fmt(vr)} <span class="u">ft/min</span></div><div class="s">${fmt(vr != null ? vr * 0.00508 : null, 1)} m/s</div></div>
+        <div class="stat"><div class="label">Distance</div>
+          <div class="v">${fmt(p.distKm, 1)} <span class="u">km</span></div><div class="s">${fmt(p.distKm / 1.852, 1)} NM</div></div>
+        <div class="stat"><div class="label">Squawk / ICAO</div>
+          <div class="v" style="font-size:20px">${esc(p.squawk || "—")}</div><div class="s">${esc(p.hex.toUpperCase())}</div></div>
+      </div>
+
+      <div class="hero-actions">
+        ${p.hex.startsWith("demo") ? "" : `
+        <a href="https://www.flightradar24.com/${encodeURIComponent(p.callsign || "")}" target="_blank" rel="noopener">Voir sur Flightradar24 ↗</a>
+        <a href="https://globe.adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">Trajectoire sur adsb.lol ↗</a>`}
+        ${auto ? "" : `<a href="#" id="backAuto">↺ Revenir au plus proche</a>`}
+      </div>`;
+    const back = $("backAuto");
+    if (back) back.onclick = e => { e.preventDefault(); state.selected = null; render(); };
+  }
+
+  // Small compass showing where to look
+  function lookSvg(p) {
+    const r = 26, cx = 30, cy = 30;
+    const a = rad(p.bearing);
+    const x = cx + Math.sin(a) * r * 0.75, y = cy - Math.cos(a) * r * 0.75;
+    return `<svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#2e3b60" stroke-width="2"/>
+      <text x="${cx}" y="11" fill="#8a95b3" font-size="8" text-anchor="middle">N</text>
+      <line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#ffc23d" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="${cx}" cy="${cy}" r="3" fill="#e8ecf6"/>
+    </svg>`;
+  }
+
+  const radarCanvas = $("radar");
+  let radarHits = [];
+  function renderRadar(sel) {
+    const c = radarCanvas, ctx = c.getContext("2d");
+    const W = c.width, cx = W / 2, cy = W / 2, rMax = W / 2 - 24;
+    ctx.clearRect(0, 0, W, W);
+    // rings
+    ctx.strokeStyle = "#24304f"; ctx.fillStyle = "#8a95b3"; ctx.lineWidth = 1.5;
+    ctx.font = "18px system-ui"; ctx.textAlign = "left";
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath(); ctx.arc(cx, cy, rMax * i / 3, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillText(`${fmt(state.radiusKm * i / 3)} km`, cx + 6, cy - rMax * i / 3 + 20);
+    }
+    ctx.beginPath(); ctx.moveTo(cx, cy - rMax); ctx.lineTo(cx, cy + rMax); ctx.moveTo(cx - rMax, cy); ctx.lineTo(cx + rMax, cy); ctx.stroke();
+    ctx.textAlign = "center"; ctx.font = "bold 18px system-ui";
+    ctx.fillText("N", cx, 18); ctx.fillText("S", cx, W - 4); ctx.fillText("E", W - 10, cy + 6); ctx.fillText("O", 10, cy + 6);
+    // you
+    ctx.fillStyle = "#4fd1c5"; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+
+    radarHits = [];
+    const ordered = [...state.planes].sort((a, b) => (a === sel) - (b === sel)); // selected drawn last
+    for (const p of ordered) {
+      const d = Math.min(p.distKm / state.radiusKm, 1) * rMax;
+      const x = cx + Math.sin(rad(p.bearing)) * d, y = cy - Math.cos(rad(p.bearing)) * d;
+      radarHits.push({ x, y, hex: p.hex });
+      const isSel = p === sel;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rad(p.track || 0));
+      ctx.fillStyle = isSel ? "#ffc23d" : p.onGround ? "#56607d" : "#c9d2ea";
+      planePath(ctx, isSel ? 1.6 : 1.1); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = isSel ? "#ffc23d" : "#8a95b3";
+      ctx.font = `${isSel ? "bold " : ""}15px system-ui`; ctx.textAlign = "left";
+      ctx.fillText(p.callsign || p.hex, x + 14, y + 5);
+    }
+  }
+  function planePath(ctx, s) {
+    ctx.beginPath();
+    const pts = [[0,-12],[2,-4],[11,2],[11,4],[2,1],[1.5,8],[5,11],[5,12.5],[0,11],[-5,12.5],[-5,11],[-1.5,8],[-2,1],[-11,4],[-11,2],[-2,-4]];
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(x * s, y * s) : ctx.moveTo(x * s, y * s));
+    ctx.closePath();
+  }
+  radarCanvas.addEventListener("click", e => {
+    const b = radarCanvas.getBoundingClientRect();
+    const x = (e.clientX - b.left) * radarCanvas.width / b.width, y = (e.clientY - b.top) * radarCanvas.height / b.height;
+    let best = null, bd = 30;
+    for (const h of radarHits) { const d = Math.hypot(h.x - x, h.y - y); if (d < bd) { bd = d; best = h; } }
+    if (best) { state.selected = best.hex; render(); }
+  });
+
+  function renderList(sel) {
+    $("listLabel").textContent = `Avions à proximité (${state.planes.length})`;
+    $("list").innerHTML = state.planes.slice(0, 40).map(p => `
+      <li data-hex="${esc(p.hex)}" class="${p === sel ? "sel" : ""}">
+        <div><div class="cs">${esc(p.callsign || p.hex.toUpperCase())}</div>
+          <div class="meta">${esc([p.type, p.operator].filter(Boolean).join(" · ") || "—")}</div></div>
+        <div class="num">${p.onGround ? "au sol" : fmt(p.altFt) + " ft"}</div>
+        <div class="num">${fmt(p.distKm, 1)} km ${compass(p.bearing)}</div>
+      </li>`).join("") || `<li style="cursor:default;color:var(--muted)">Rien pour l'instant</li>`;
+  }
+  $("list").addEventListener("click", e => {
+    const li = e.target.closest("li[data-hex]");
+    if (li) { state.selected = li.dataset.hex; render(); }
+  });
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ---------- Controls ----------
+  $("apply").onclick = () => {
+    const la = parseFloat(latIn.value), lo = parseFloat(lonIn.value);
+    if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) { state.lat = la; state.lon = lo; }
+    state.radiusKm = +radIn.value;
+    restart();
+  };
+  radIn.onchange = () => { state.radiusKm = +radIn.value; restart(); };
+  function locate(silent) {
+    if (!navigator.geolocation) return;
+    if (!silent) $("statusText").textContent = "Localisation…";
+    navigator.geolocation.getCurrentPosition(pos => {
+      state.lat = +pos.coords.latitude.toFixed(4); state.lon = +pos.coords.longitude.toFixed(4);
+      latIn.value = state.lat; lonIn.value = state.lon;
+      restart();
+    }, () => { if (!silent) $("statusText").textContent = "Position refusée — coordonnées manuelles"; },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+  }
+  $("locate").onclick = () => locate(false);
+
+  // Start with the URL / default position, then try the browser position unless lat/lon were given
+  restart();
+  if (!params.has("lat")) locate(true);
+})();
+</script>
+</body>
+</html>
